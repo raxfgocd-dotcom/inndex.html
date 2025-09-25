@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🐍 Game Cacing</title>
+  <style>
+    body {
+      background-color: rgb(240, 3, 3);
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      color: lime;
+    }
+    h1 {
+      font-size: 40px;
+      margin-bottom: 10px;
+      text-shadow: 0 0 10px lime;
+    }
+    #score {
+      font-size: 24px;
+      margin-bottom: 15px;
+    }
+    .top-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+    .top-buttons button {
+      padding: 10px 20px;
+      font-size: 16px;
+      border: none;
+      border-radius: 8px;
+      background-color: darkgreen;
+      color: white;
+      cursor: pointer;
+    }
+    canvas {
+      border: 2px solid rgb(235, 166, 166);
+      background-color: yellow;
+      margin-bottom: 20px;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 60px);
+      grid-template-rows: repeat(2, 60px);
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+    }
+    .btn {
+      background-color: blue;
+      border: 2px solid white;
+      width: 50px;
+      height: 50px;
+      font-size: 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.2s, background 0.3s;
+      color: white;
+    }
+    .btn:active {
+      transform: scale(0.9);
+      background-color: darkorange;
+    }
+  </style>
+</head>
+<body>
+  <h1>🐍 Game Cacing 🐍</h1>
+  <div id="score">Skor: 0</div>
+
+  <div class="top-buttons">
+    <button onclick="startGame()">Mulai</button>
+    <button onclick="toggleEnemyMode()">Musuh</button>
+    <button onclick="pauseGame()">Pause</button>
+    <button onclick="resumeGame()">Lanjut</button>
+  </div>
+
+  <canvas id="game" width="400" height="400"></canvas>
+
+  <div class="controls">
+    <div></div>
+    <button class="btn" onclick="setDirection('up')">🔼</button>
+    <div></div>
+    <button class="btn" onclick="setDirection('left')">◀</button>
+    <button class="btn" onclick="setDirection('down')">🔽</button>
+    <button class="btn" onclick="setDirection('right')">▶</button>
+  </div>
+
+  <!-- Suara -->
+  <audio id="eatSound" src="https://www.fesliyanstudios.com/play-mp3/387" preload="auto"></audio>
+  <audio id="dieSound" src="https://www.fesliyanstudios.com/play-mp3/6678" preload="auto"></audio>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const gridSize = 20;
+    let snake, dx, dy, food, enemy, score, gameInterval, gamePaused, enemyActive;
+    const eatSound = document.getElementById("eatSound");
+    const dieSound = document.getElementById("dieSound");
+
+    function resetGame() {
+      snake = [{ x: 200, y: 200 }];
+      dx = gridSize;
+      dy = 0;
+      food = getRandomPosition();
+      enemy = getRandomPosition();
+      score = 0;
+      gamePaused = false;
+      enemyActive = false;
+      document.getElementById("score").innerText = "Skor: 0";
+    }
+
+    function getRandomPosition() {
+      return {
+        x: Math.floor(Math.random() * canvas.width / gridSize) * gridSize,
+        y: Math.floor(Math.random() * canvas.height / gridSize) * gridSize
+      };
+    }
+
+    function draw() {
+      if (gamePaused) return;
+
+      ctx.fillStyle = "yellow";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Buah
+      ctx.fillStyle = "red";
+      ctx.beginPath();
+      ctx.arc(food.x + gridSize / 2, food.y + gridSize / 2, gridSize / 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Musuh
+      if (enemyActive) {
+        ctx.fillStyle = "white";
+        ctx.fillRect(enemy.x, enemy.y, gridSize, gridSize);
+      }
+
+      // Ular
+      ctx.fillStyle = "lime";
+      for (const segment of snake) {
+        ctx.beginPath();
+        ctx.arc(segment.x + gridSize / 2, segment.y + gridSize / 2, gridSize / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+      // Game over
+      if (head.x < 0 || head.y < 0 || head.x >= canvas.width || head.y >= canvas.height ||
+        snake.some((seg, i) => i !== 0 && seg.x === head.x && seg.y === head.y) ||
+        (enemyActive && head.x === enemy.x && head.y === enemy.y)) {
+        dieSound.play();
+        ctx.fillStyle = "red";
+        ctx.font = "bold 40px Arial"; // Mengubah ukuran dan ketebalan font
+        ctx.textAlign = "center"; // Menyelaraskan teks ke tengah
+        ctx.textBaseline = "middle"; // Menyelaraskan teks ke tengah vertikal
+        ctx.shadowColor = "black"; // Warna bayangan
+        ctx.shadowBlur = 10; // Blur bayangan
+        ctx.fillText("Game Over!", canvas.width / 2, canvas.height / 2 - 20); // Menampilkan teks "Game Over"
+        ctx.fillStyle = "lime"; // Mengubah warna untuk skor
+        ctx.fillText("Skor: " + score, canvas.width / 2, canvas.height / 2 + 20); // Menampilkan skor
+        clearInterval(gameInterval);
+        gameInterval = null;
+        return;
+      }
+
+      snake.unshift(head);
+
+      // Makan buah
+      if (head.x === food.x && head.y === food.y) {
+        score++;
+        document.getElementById("score").innerText = "Skor: " + score;
+        eatSound.play();
+        food = getRandomPosition();
+        if (enemyActive) enemy = getRandomPosition();
+      } else {
+        snake.pop();
+      }
+
+      // Gerak musuh mengejar ular
+      if (enemyActive) {
+        if (enemy.x < snake[0].x) enemy.x += gridSize;
+        else if (enemy.x > snake[0].x) enemy.x -= gridSize;
+        else if (enemy.y < snake[0].y) enemy.y += gridSize;
+        else if (enemy.y > snake[0].y) enemy.y -= gridSize;
+      }
+    }
+
+    function startGame() {
+      resetGame();
+      clearInterval(gameInterval);
+      gameInterval = setInterval(draw, 130); // Ubah kecepatan di sini
+    }
+
+    function setDirection(direction) {
+      if (!gameInterval) startGame();
+      if (direction === "up" && dy === 0) { dx = 0; dy = -gridSize; }
+      else if (direction === "down" && dy === 0) { dx = 0; dy = gridSize; }
+      else if (direction === "left" && dx === 0) { dx = -gridSize; dy = 0; }
+      else if (direction === "right" && dx === 0) { dx = gridSize; dy = 0; }
+    }
+
+    function toggleEnemyMode() {
+      enemyActive = !enemyActive;
+      if (enemyActive) {
+        enemy = getRandomPosition(); // langsung muncul saat diaktifkan
+      }
+    }
+
+    // Kontrol keyboard
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowUp" && dy === 0) {
+        dx = 0; dy = -gridSize;
+      }
+      else if (event.key === "ArrowDown" && dy === 0) {
+        dx = 0; dy = gridSize;
+      }
+      else if (event.key === "ArrowLeft" && dx === 0) {
+        dx = -gridSize; dy = 0;
+      }
+      else if (event.key === "ArrowRight" && dx === 0) {
+        dx = gridSize; dy = 0;
+      }
+      if (!gameInterval) startGame();
+    });
+  </script>
+</body>
+</html>
